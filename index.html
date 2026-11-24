@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0A0A0F" />
+    <meta
+      name="description"
+      content="Find your frequency. Discover independent music and build a library of your own."
+    />
+    <meta property="og:title" content="%WAVELO_NAME%" />
+    <meta property="og:description" content="Discover independent music and find your frequency." />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/png" href="/icons/icon-192.png" />
+    <meta property="og:image" content="/art/hero.jpg" />
+    <link
+      rel="preload"
+      as="image"
+      href="/art/hero-mobile.jpg"
+      media="(max-width: 767px)"
+      fetchpriority="high"
+    />
+    <link
+      rel="preload"
+      as="image"
+      href="/art/hero.jpg"
+      media="(min-width: 768px)"
+      fetchpriority="high"
+    />
+    <title>%WAVELO_NAME% — Find your frequency</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>Enable JavaScript to use the music player.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

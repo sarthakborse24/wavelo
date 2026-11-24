@@ -1,0 +1,218 @@
+.auth-layout {
+  height: 100dvh;
+  min-height: 540px;
+  display: grid;
+  grid-template-columns: minmax(300px, 1fr) minmax(440px, 1fr);
+}
+.auth-art {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  isolation: isolate;
+  position: relative;
+  padding: 36px clamp(20px, 4vw, 65px);
+  color: #fff;
+  background: #1f1334 url('/art/hero.jpg') 55% center/cover;
+}
+.auth-art::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -70px;
+  background:
+    radial-gradient(ellipse at 10% 10%, #7c5cff76, transparent 50%),
+    radial-gradient(ellipse at 55% 95%, #ff5ca854, transparent 43%),
+    linear-gradient(0deg, #170b27dc, transparent);
+  animation: mesh 8s ease-in-out alternate infinite;
+}
+@keyframes mesh {
+  to {
+    transform: translate(5%, 8%) scale(1.1);
+  }
+}
+.auth-art .brand {
+  color: white;
+  padding: 0;
+  align-self: flex-start;
+}
+.auth-art h2 {
+  font-size: clamp(48px, 6vw, 105px);
+  line-height: 0.97;
+  margin: 14px 0;
+  color: white;
+}
+.auth-art p {
+  color: #e4d6ef;
+  font-size: 16px;
+}
+.auth-content {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 25px 25px 30px;
+  position: relative;
+}
+.auth-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--secondary);
+  position: absolute;
+  top: 22px;
+  left: 24px;
+}
+.auth-form {
+  display: grid;
+  gap: 15px;
+  width: min(100%, 380px);
+}
+.auth-form h1 {
+  font-size: clamp(29px, 3.3vw, 41px);
+}
+.auth-form > p {
+  color: var(--secondary);
+  line-height: 1.6;
+}
+.google-button span {
+  border-radius: 50%;
+  color: var(--accent-text);
+  font-size: 17px;
+}
+.auth-switch {
+  text-align: center;
+}
+.library-intro,
+.library-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.library-toolbar .control {
+  width: auto;
+}
+.library-list-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+.library-list-item:first-child {
+  border-top: 0;
+}
+.library-list-item .artwork {
+  width: 36px;
+}
+.liked-wrap .detail-header {
+  background: linear-gradient(135deg, #4f3092, var(--surface-1) 80%);
+}
+.playlist-collage-wrap {
+  position: relative;
+}
+.playlist-collage {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-41%);
+  left: 23px;
+  width: clamp(85px, 20vw, 180px);
+  aspect-ratio: 1;
+  border-radius: 10px;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+.playlist-collage .artwork {
+  width: 100%;
+  border-radius: 0;
+  min-width: 0;
+}
+.drag-handle button {
+  touch-action: none;
+  cursor: grab;
+}
+.settings-card {
+  padding: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  border-radius: 12px;
+  max-width: 570px;
+}
+.settings-card .field svg {
+  display: inline;
+}
+.field-help {
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+.profile-details {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.profile-details .avatar {
+  width: 62px;
+  height: 62px;
+  font-size: 22px;
+}
+.profile-details p,
+.legal p {
+  color: var(--secondary);
+}
+.legal {
+  max-width: 65ch;
+  display: grid;
+  gap: 14px;
+  font-size: 16px;
+}
+.route-loading {
+  display: grid;
+  gap: 15px;
+  padding-top: 12px;
+}
+@media (max-width: 767px) {
+  .auth-layout {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 100dvh;
+  }
+  .auth-art {
+    min-height: 131px;
+    justify-content: center;
+    padding: 20px;
+  }
+  .auth-art > div {
+    display: none;
+  }
+  .auth-content {
+    padding: 58px 16px 20px;
+  }
+  .auth-back {
+    top: 16px;
+    left: 16px;
+  }
+  .library-intro .button {
+    font-size: 12px;
+  }
+  .library-toolbar .tabs {
+    margin-bottom: 4px;
+  }
+  .library-toolbar .control {
+    font-size: 12px;
+    min-height: 34px;
+  }
+  .playlist-collage {
+    left: 13px;
+    width: clamp(85px, 20vw, 180px);
+  }
+  .drag-handle .button-icon {
+    width: 20px;
+  }
+}
