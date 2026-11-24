@@ -19,6 +19,13 @@ describe('provider boundaries', () => {
     expect(track.playbackType).toBe('none')
     expect(track.streamUrl).toBeUndefined()
   })
+  it('uses the public album permalink when a track supplies a numeric Audius album ID', () => {
+    const track = normalizeAudius({
+      ...audius,
+      album_backlink: { playlist_id: 42, playlist_name: 'Night', permalink: '/the-artist/album/night' },
+    })
+    expect(track.album?.id).toBe('audius:release.the-artist~night')
+  })
   it('retains license attribution on playable Jamendo music', () => {
     const raw = {
       id: '1',

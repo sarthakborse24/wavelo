@@ -40,6 +40,7 @@ const routes: Record<Provider, Record<string, Route>> = {
     artists: audiusSearch('/users/search'),
     playlists: audiusSearch('/playlists/search'),
     trending: audiusPath('/tracks/trending'),
+    resolveAlbum: (_, permalink) => ['/resolve', { url: 'https://audius.co' + permalink }],
     track: idPath('/tracks/'),
     playlist: idPath('/playlists/'),
     playlistTracks: idPath('/playlists/', '/tracks'),
@@ -176,11 +177,14 @@ export async function handler(event: Event) {
     .normalize('NFKC')
     .replace(/\p{Cc}/gu, '')
     .trim()
-    .slice(0, 100)
+    .slice(0, action === 'resolveAlbum' ? 240 : 100)
   if (!Object.hasOwn(routes, provider) || !Object.hasOwn(routes[provider], action))
     return error(400, 'Unknown catalog request')
   if (id && !/^[a-zA-Z0-9-]{1,64}$/.test(id)) return error(400, 'Invalid catalog ID')
-  const search = ['search', 'artists', 'playlists'].includes(action)
+  const search = ['search', 'artists', 'playlists', 'resolveAlbum'].includes(action)
+  if (action === 'resolveAlbum' && !/^\/[\w.-]+\/album\/[\w.-]+$/.test(q)) {
+    return error(400, 'Invalid Audius album permalink')
+  }
   if ((search && !q) || (!search && action !== 'trending' && !id))
     return error(400, 'Catalog query required')
   const [path, extra] = routes[provider][action](id, q)

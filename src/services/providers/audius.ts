@@ -50,6 +50,9 @@ export const audiusArtist = (user: AudiusUser): ArtistRef => ({
   banner: user.cover_photo?.['2000x'] || user.cover_photo?.['640x'],
 })
 export function normalizeAudius(raw: AudiusTrack): Track {
+  const albumLink = raw.album_backlink
+  const albumPermalink = albumLink?.permalink
+  const albumSlug = albumPermalink?.match(/^\/([\w.-]+)\/album\/([\w.-]+)$/)
   const playable =
     raw.is_streamable !== false && !raw.is_stream_gated && raw.is_available !== false && !raw.is_unlisted
   return {
@@ -72,13 +75,14 @@ export function normalizeAudius(raw: AudiusTrack): Track {
     license: raw.license || undefined,
     genres: raw.genre ? [raw.genre] : [],
     explicit: raw.parental_warning_type === 'explicit',
-    album: raw.album_backlink
-      ? {
-          id: 'audius:' + raw.album_backlink.playlist_id,
-          title: raw.album_backlink.playlist_name,
-          artist: audiusArtist(raw.user),
-        }
-      : undefined,
+    album:
+      albumLink && albumSlug
+        ? {
+            id: 'audius:release.' + albumSlug[1] + '~' + albumSlug[2],
+            title: albumLink.playlist_name,
+            artist: audiusArtist(raw.user),
+          }
+        : undefined,
   }
 }
 function playlist(raw: AudiusPlaylist): PlaylistRef {
@@ -138,9 +142,14 @@ export const audius: MusicProvider = {
     return normalizeAudius(raw)
   },
   async getAlbum(id) {
-    const [raw] = await list<AudiusPlaylist>('playlist', { id })
+    const slug = id.match(/^release\.([\w.-]+)~([\w.-]+)$/)
+    const [raw] = slug
+      ? await list<AudiusPlaylist>('resolveAlbum', { q: '/' + slug[1] + '/album/' + slug[2] })
+      : await list<AudiusPlaylist>('playlist', { id })
     if (!raw) throw new Error('Album unavailable')
-    const tracks = raw.tracks?.length ? raw.tracks : await list<AudiusTrack>('playlistTracks', { id })
+    const tracks = raw.tracks?.length
+      ? raw.tracks
+      : await list<AudiusTrack>('playlistTracks', { id: raw.id })
     return { album: album(raw), tracks: tracks.map(normalizeAudius) }
   },
   async getArtistTracks(id) {

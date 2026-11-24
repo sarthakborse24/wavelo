@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { useInView } from 'framer-motion'
 import { Clock3, Heart, Play, Sparkles } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Artwork, Button, Carousel, EmptyState, Shelf, Skeleton } from '@/components/ui'
@@ -24,16 +26,26 @@ function greeting() {
 export default function Home() {
   const [params] = useSearchParams()
   const section = params.get('section')
-  const trending = useQuery(trendingOptions),
-    fresh = useQuery(freshOptions),
-    apple = useQuery(appleOptions)
+  const [ready, setReady] = useState(false)
+  const shelves = useRef<HTMLDivElement>(null)
+  const shelvesNear = useInView(shelves, { once: true, margin: '220px' })
+  useEffect(() => {
+    const timer = window.setTimeout(() => setReady(true), 400)
+    return () => window.clearTimeout(timer)
+  }, [])
+  const trending = useQuery({
+    ...trendingOptions,
+    enabled: ready || section === 'trending' || section === 'artists',
+  })
+  const fresh = useQuery({ ...freshOptions, enabled: section === 'fresh' || (ready && shelvesNear) })
+  const apple = useQuery({ ...appleOptions, enabled: section === 'previews' || (ready && shelvesNear) })
   const library = useLibraryData().data
   const recent = unique(library?.history.map((h) => h.track) || [])
   const top = trending.data?.length ? trending.data : featuredTracks
   const counts: Record<string, number> = {}
   for (const t of recent) for (const genre of t.genres || []) counts[genre] = (counts[genre] || 0) + 1
   const favorite = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || ''
-  const recommended = useQuery(searchOptions(favorite))
+  const recommended = useQuery({ ...searchOptions(favorite), enabled: ready && favorite.length >= 2 })
   const forYou =
     recommended.data?.tracks
       .filter((t) => canPlay(t) && !recent.some((r) => r.id === t.id))
@@ -46,6 +58,7 @@ export default function Home() {
   }
   if (section) {
     const rows = section === 'fresh' ? fresh.data : section === 'previews' ? apple.data : top
+    const pending = section === 'fresh' ? fresh.isPending : section === 'previews' && apple.isPending
     const title =
       section === 'fresh'
         ? 'Fresh Free Music'
@@ -57,7 +70,9 @@ export default function Home() {
     return (
       <>
         <h1>{title}</h1>
-        {section === 'artists' ? (
+        {pending ? (
+          <Skeleton className="h-44" />
+        ) : section === 'artists' ? (
           <div className="card-grid">
             {artists.map((artist) => (
               <ArtistCard key={artist.id} artist={artist} />
@@ -84,6 +99,10 @@ export default function Home() {
         <p>Find something new to listen to.</p>
       </div>
       <section className="discovery-hero" aria-label="Featured collection">
+        <picture className="discovery-image" aria-hidden="true">
+          <source media="(max-width: 767px)" srcSet="/art/hero-mobile.jpg" />
+          <img src="/art/hero.jpg" width={1800} height={600} alt="" />
+        </picture>
         <div className="hero-copy">
           <span className="hero-kicker">
             <Sparkles size={14} /> {appName} Discovery
@@ -174,46 +193,52 @@ export default function Home() {
               ))}
         </Carousel>
       </Shelf>
-      <Shelf
-        title="Fresh Free Music"
-        description="Creative Commons music from Jamendo"
-        to="/?section=fresh"
-      >
-        {fresh.isPending ? (
-          <Carousel label="loading fresh tracks">
-            {[1, 2, 3, 4, 5].map((x) => (
-              <Skeleton key={x} className="aspect-square" />
-            ))}
-          </Carousel>
-        ) : fresh.data?.length ? (
-          <Carousel label="fresh tracks">
-            {fresh.data.map((track) => (
-              <TrackCard key={track.id} track={track} collection={fresh.data} />
-            ))}
-          </Carousel>
-        ) : (
-          <div className="section-note">
-            Jamendo is currently unavailable.{' '}
-            <button type="button" className="link-button" onClick={() => void fresh.refetch()}>
-              Try again
-            </button>
-          </div>
-        )}
-      </Shelf>
-      <Shelf title="Popular Previews" description="Discover more on Apple Music" to="/?section=previews">
-        {apple.isPending ? (
-          <Skeleton className="h-28" />
-        ) : apple.data?.length ? (
-          <TrackList tracks={apple.data.slice(0, 5)} />
-        ) : (
-          <div className="section-note">
-            Apple’s catalog is currently unavailable.{' '}
-            <button type="button" className="link-button" onClick={() => void apple.refetch()}>
-              Try again
-            </button>
-          </div>
-        )}
-      </Shelf>
+      <div ref={shelves}>
+        <Shelf
+          title="Fresh Free Music"
+          description="Creative Commons music from Jamendo"
+          to="/?section=fresh"
+        >
+          {fresh.isPending ? (
+            <div className="carousel" aria-hidden="true">
+              {[1, 2, 3, 4, 5].map((x) => (
+                <Skeleton key={x} className="aspect-square" />
+              ))}
+            </div>
+          ) : fresh.data?.length ? (
+            <Carousel label="fresh tracks">
+              {fresh.data.map((track) => (
+                <TrackCard key={track.id} track={track} collection={fresh.data} />
+              ))}
+            </Carousel>
+          ) : (
+            <div className="section-note">
+              Jamendo is currently unavailable.{' '}
+              <button type="button" className="link-button" onClick={() => void fresh.refetch()}>
+                Try again
+              </button>
+            </div>
+          )}
+        </Shelf>
+        <Shelf
+          title="Popular Previews"
+          description="Discover more on Apple Music"
+          to="/?section=previews"
+        >
+          {apple.isPending ? (
+            <Skeleton className="h-28" />
+          ) : apple.data?.length ? (
+            <TrackList tracks={apple.data.slice(0, 5)} />
+          ) : (
+            <div className="section-note">
+              Apple’s catalog is currently unavailable.{' '}
+              <button type="button" className="link-button" onClick={() => void apple.refetch()}>
+                Try again
+              </button>
+            </div>
+          )}
+        </Shelf>
+      </div>
       <Shelf title="Top Artists" to="/?section=artists">
         <Carousel label="top artists">
           {artists.slice(0, 15).map((artist) => (

@@ -5,10 +5,21 @@
   overflow: hidden;
   border: 1px solid #a776ff36;
   border-radius: 16px;
-  background: #211033 url('/art/hero.jpg') right center/cover no-repeat;
+  background: #211033;
   color: #fff;
   display: flex;
   align-items: center;
+}
+.discovery-image {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+}
+.discovery-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right center;
 }
 .discovery-hero::before {
   position: absolute;
@@ -443,18 +454,16 @@
 }
 @media (max-width: 767px) {
   .discovery-hero {
-    background-image: url('/art/hero-mobile.jpg');
     min-height: 229px;
-    background-position: 63% center;
+  }
+  .discovery-image img {
+    object-position: 63% center;
   }
   .discovery-hero::before {
     background: linear-gradient(90deg, #221033e8, #28154175 90%);
   }
   .hero-copy {
     padding: 18px 14px;
-  }
-  .hero-caption {
-    display: none;
   }
   .hero-copy p {
     font-size: 13px;

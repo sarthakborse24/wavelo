@@ -272,7 +272,7 @@ export function Carousel({ label, children }: { label: string; children: ReactNo
           <ChevronRight size={18} />
         </IconButton>
       </div>
-      <div className="carousel" ref={ref} aria-label={label}>
+      <div className="carousel" ref={ref} role="group" aria-label={label}>
         {children}
       </div>
     </div>

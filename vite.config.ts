@@ -42,6 +42,7 @@ export default defineConfig(({ mode }) => {
       { name: 'app-brand', transformIndexHtml: (html) => html.replaceAll('%WAVELO_NAME%', name) },
       VitePWA({
         registerType: 'autoUpdate',
+        injectRegister: null,
         includeAssets: ['icons/*.png', 'art/*.jpg'],
         manifestFilename: 'manifest.webmanifest',
         manifest: {
