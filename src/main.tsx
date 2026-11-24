@@ -18,14 +18,6 @@ const client = new QueryClient({
   },
 })
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  const register = () => {
-    window.setTimeout(() => void navigator.serviceWorker.register('/sw.js').catch(() => {}), 1600)
-  }
-  if (document.readyState === 'complete') register()
-  else window.addEventListener('load', register, { once: true })
-}
-
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
