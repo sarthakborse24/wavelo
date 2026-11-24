@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useInView } from 'framer-motion'
 import { Clock3, Heart, Play, Sparkles } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Artwork, Button, Carousel, EmptyState, Shelf, Skeleton } from '@/components/ui'
-import { ArtistCard, PlaylistCard, TrackCard, TrackList } from '@/components/cards/MusicCards'
+import { ArtistCard, PlaylistCard, TrackCard } from '@/components/cards/MusicCards'
 import {
   appleOptions,
   featuredTracks,
@@ -16,8 +16,18 @@ import {
 import { unique } from '@/services/providers/shared'
 import { useLibraryData } from '@/services/supabase/useLibrary'
 import { usePlayer } from '@/stores/player'
-import { canPlay } from '@/types/music'
+import { canPlay, type Track } from '@/types/music'
 import { appName } from '@/config'
+
+const LazyTrackList = lazy(() => import('@/components/cards/TrackList'))
+
+function HomeTrackList({ tracks }: { tracks: Track[] }) {
+  return (
+    <Suspense fallback={<Skeleton className="h-28" />}>
+      <LazyTrackList tracks={tracks} />
+    </Suspense>
+  )
+}
 
 function greeting() {
   const hour = new Date().getHours()
@@ -79,7 +89,7 @@ export default function Home() {
             ))}
           </div>
         ) : rows?.length ? (
-          <TrackList tracks={rows} />
+          <HomeTrackList tracks={rows} />
         ) : (
           <EmptyState
             title="Catalog unavailable"
@@ -228,7 +238,7 @@ export default function Home() {
           {apple.isPending ? (
             <Skeleton className="h-28" />
           ) : apple.data?.length ? (
-            <TrackList tracks={apple.data.slice(0, 5)} />
+            <HomeTrackList tracks={apple.data.slice(0, 5)} />
           ) : (
             <div className="section-note">
               Apple’s catalog is currently unavailable.{' '}

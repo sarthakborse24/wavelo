@@ -8,9 +8,9 @@ import {
   ArtistCard,
   PlaylistCard,
   SourceBadge,
-  TrackList,
   playTrack,
 } from '@/components/cards/MusicCards'
+import TrackList from '@/components/cards/TrackList'
 import { useDebounced } from '@/components/ui/SearchInput'
 import { genres, useCatalogSearch } from '@/services/catalog'
 import { useAuth } from '@/services/supabase/auth'

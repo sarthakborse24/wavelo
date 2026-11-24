@@ -19,7 +19,8 @@ import {
   Tooltip,
 } from '@/components/ui'
 import { SearchInput } from '@/components/ui/SearchInput'
-import { AlbumCard, ArtistCard, PlaylistCard, TrackCard, TrackList } from '@/components/cards/MusicCards'
+import { AlbumCard, ArtistCard, PlaylistCard, TrackCard } from '@/components/cards/MusicCards'
+import TrackList from '@/components/cards/TrackList'
 import { featuredTracks, mixes } from '@/services/catalog'
 export default function Styleguide() {
   const [modal, setModal] = useState(false),
