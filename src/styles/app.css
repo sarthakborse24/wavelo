@@ -448,10 +448,6 @@ button:disabled {
   height: 100%;
   object-fit: cover;
 }
-.artwork {
-  background-size: cover;
-  background-position: center;
-}
 .avatar {
   width: 30px;
   height: 30px;

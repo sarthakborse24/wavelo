@@ -187,6 +187,7 @@
     min-height: 131px;
     justify-content: center;
     padding: 20px;
+    background-image: url('/art/hero-mobile.jpg');
   }
   .auth-art > div {
     display: none;

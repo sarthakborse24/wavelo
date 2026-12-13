@@ -111,7 +111,7 @@ export default function Home() {
       <section className="discovery-hero" aria-label="Featured collection">
         <picture className="discovery-image" aria-hidden="true">
           <source media="(max-width: 767px)" srcSet="/art/hero-mobile.jpg" />
-          <img src="/art/hero.jpg" width={1800} height={600} alt="" />
+          <img src="/art/hero.jpg" width={1800} height={600} alt="" {...{ fetchpriority: 'high' }} />
         </picture>
         <div className="hero-copy">
           <span className="hero-kicker">

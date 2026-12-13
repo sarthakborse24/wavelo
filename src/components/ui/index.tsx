@@ -1,4 +1,11 @@
-import { useEffect, useRef, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type HTMLAttributes,
+  type ReactNode,
+} from 'react'
 import { ChevronLeft, ChevronRight, Disc3, LoaderCircle, Music2, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/format'
@@ -69,21 +76,22 @@ export function Artwork({
   eager?: boolean
   fallback?: string
 }) {
+  const [failedSrc, setFailedSrc] = useState<string>()
+  const image = src && src !== failedSrc ? src : fallback
+
   return (
-    <span
-      className={cn('artwork', className)}
-      style={fallback ? { backgroundImage: 'url(' + fallback + ')' } : undefined}
-    >
-      {!fallback && <Music2 aria-hidden="true" size={24} />}{' '}
-      {src && (
+    <span className={cn('artwork', className)}>
+      <Music2 aria-hidden="true" size={24} />
+      {image && (
         <img
-          key={src}
-          src={src}
+          key={image}
+          src={image}
           alt={alt}
           loading={eager ? 'eager' : 'lazy'}
           decoding="async"
           onError={(e) => {
-            e.currentTarget.hidden = true
+            if (image === src && image !== fallback) setFailedSrc(image)
+            else e.currentTarget.hidden = true
           }}
         />
       )}

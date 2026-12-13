@@ -71,7 +71,7 @@ function MediaCard({
         <Link to={to} aria-label={'View ' + title}>
           <Artwork
             src={nearViewport ? safeUrl(art) : undefined}
-            fallback={coverFallback(to)}
+            fallback={nearViewport ? coverFallback(to) : undefined}
             className="card-art"
           />
         </Link>

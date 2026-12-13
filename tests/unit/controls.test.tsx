@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { Modal, Slider, Tabs } from '@/components/ui'
+import { Artwork, Modal, Slider, Tabs } from '@/components/ui'
 import { SearchInput } from '@/components/ui/SearchInput'
 
 beforeEach(() => {
@@ -8,6 +8,25 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = vi.fn()
 })
 afterEach(cleanup)
+it('requests fallback artwork only when the original is missing or fails', () => {
+  const fallback = '/art/fallback-0.jpg'
+  const { rerender } = render(<Artwork src="/cover.jpg" fallback={fallback} alt="Album cover" />)
+  const cover = screen.getByRole('img', { name: 'Album cover' })
+  expect(cover.getAttribute('src')).toBe('/cover.jpg')
+  expect(cover.parentElement?.style.backgroundImage).toBe('')
+
+  fireEvent.error(cover)
+  const substitute = screen.getByRole('img', { name: 'Album cover' })
+  expect(substitute.getAttribute('src')).toBe(fallback)
+  fireEvent.error(substitute)
+  expect(substitute.hasAttribute('hidden')).toBe(true)
+
+  rerender(<Artwork src="/another-cover.jpg" fallback={fallback} alt="Album cover" />)
+  expect(screen.getByRole('img', { name: 'Album cover' }).getAttribute('src')).toBe('/another-cover.jpg')
+
+  rerender(<Artwork fallback={fallback} alt="Album cover" />)
+  expect(screen.getByRole('img', { name: 'Album cover' }).getAttribute('src')).toBe(fallback)
+})
 it('uses an accessible range input and emits the requested value', () => {
   const change = vi.fn()
   render(<Slider label="Song position" value={2} max={90} onChange={change} />)
