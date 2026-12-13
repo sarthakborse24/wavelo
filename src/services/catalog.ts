@@ -1,5 +1,5 @@
 import { queryOptions, useQueries } from '@tanstack/react-query'
-import { audius, normalizeAudius, type AudiusTrack } from './providers/audius'
+import { audius, audiusSearch, normalizeAudius, type AudiusTrack } from './providers/audius'
 import { jamendo } from './providers/jamendo'
 import { itunes } from './providers/itunes'
 import { musicbrainz } from './providers/musicbrainz'
@@ -115,12 +115,38 @@ function mergeResults(q: string, available: Partial<SearchResults>[]): SearchRes
   }
 }
 const staleTime = 600000
-export function useCatalogSearch(q: string) {
-  const entries = Object.entries(catalog)
+const searchSources = {
+  'audius-artists': audiusSearch.artists,
+  'audius-tracks': audiusSearch.tracks,
+  'audius-collections': audiusSearch.collections,
+  jamendo: jamendo.search,
+  itunes: itunes.search,
+  musicbrainz: musicbrainz.search,
+}
+const sharedSources = ['jamendo', 'itunes', 'musicbrainz'] as const
+export const catalogSearchTabs = ['All', 'Songs', 'Artists', 'Albums', 'Playlists'] as const
+type SearchTab = (typeof catalogSearchTabs)[number]
+const searchByTab = {
+  All: {
+    result: null,
+    sources: ['audius-artists', 'audius-tracks', 'audius-collections', ...sharedSources],
+  },
+  Songs: { result: 'tracks', sources: ['audius-tracks', ...sharedSources] },
+  Artists: { result: 'artists', sources: ['audius-artists', 'audius-tracks', ...sharedSources] },
+  Albums: { result: 'albums', sources: ['audius-collections', ...sharedSources] },
+  Playlists: { result: 'playlists', sources: ['audius-collections'] },
+} satisfies Record<
+  SearchTab,
+  { result: keyof SearchResults | null; sources: (keyof typeof searchSources)[] }
+>
+
+export function useCatalogSearch(q: string, tab: SearchTab) {
+  const { result, sources } = searchByTab[tab]
   const queries = useQueries({
-    queries: entries.map(([source, provider]) => ({
+    queries: sources.map((source) => ({
       queryKey: ['catalog-search', source, q],
-      queryFn: ({ signal }: { signal: AbortSignal }) => provider.search(q, { signal }),
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<Partial<SearchResults>> =>
+        searchSources[source](q, { signal }),
       enabled: q.trim().length >= 2,
       staleTime,
       retry: 0,
@@ -128,12 +154,15 @@ export function useCatalogSearch(q: string) {
   })
   const available = queries.flatMap((query) => (query.data ? [query.data] : []))
   const results = mergeResults(q, available)
-  const fetching = queries.some((query) => query.isFetching)
-  const hasResults = Object.values(results).some((items) => items.length)
+  const hasResults = result
+    ? results[result].length > 0
+    : Object.values(results).some((items) => items.length)
+  const failures = queries.filter((query) => query.isError)
   return {
-    data: { ...results, partial: queries.some((query) => query.isError) },
-    isPending: fetching && !hasResults,
-    refetch: () => Promise.all(queries.map((query) => query.refetch())),
+    data: { ...results, partial: failures.length > 0 },
+    hasResults,
+    isPending: !hasResults && queries.some((query) => query.isFetching),
+    refetch: () => Promise.all(failures.map((query) => query.refetch())),
   }
 }
 export const searchOptions = (q: string) =>

@@ -111,26 +111,43 @@ async function list<T>(
   const { data } = await request<{ data?: T[] | T }>('audius', action, params, signal)
   return Array.isArray(data) ? data : data ? [data] : []
 }
+export const audiusSearch = {
+  async tracks(q, { limit = 18, signal } = {}) {
+    const tracks = (await list<AudiusTrack>('search', { q, limit }, signal)).map(normalizeAudius)
+    return { tracks, artists: unique(tracks.flatMap((track) => track.artists)) }
+  },
+  async artists(q, { limit = 18, signal } = {}) {
+    const users = await list<AudiusUser>('artists', { q, limit }, signal)
+    return { artists: users.map(audiusArtist) }
+  },
+  async collections(q, { limit = 18, signal } = {}) {
+    const collections = await list<AudiusPlaylist>('playlists', { q, limit }, signal)
+    return {
+      albums: collections.filter((p) => p.is_album).map(album),
+      playlists: collections.filter((p) => !p.is_album).map(playlist),
+    }
+  },
+} satisfies Record<'tracks' | 'artists' | 'collections', MusicProvider['search']>
+
 export const audius: MusicProvider = {
-  async search(q, { limit = 18, signal } = {}) {
-    const params = { q, limit }
+  async search(q, options) {
     const [tracks, users, playlists] = await Promise.allSettled([
-      list<AudiusTrack>('search', params, signal),
-      list<AudiusUser>('artists', params, signal),
-      list<AudiusPlaylist>('playlists', params, signal),
+      audiusSearch.tracks(q, options),
+      audiusSearch.artists(q, options),
+      audiusSearch.collections(q, options),
     ])
     if (tracks.status === 'rejected' && users.status === 'rejected' && playlists.status === 'rejected')
       throw tracks.reason
-    const matches = tracks.status === 'fulfilled' ? tracks.value.map(normalizeAudius) : []
-    const collections = playlists.status === 'fulfilled' ? playlists.value : []
+    const matches = tracks.status === 'fulfilled' ? tracks.value : { tracks: [], artists: [] }
+    const collections =
+      playlists.status === 'fulfilled' ? playlists.value : { albums: [], playlists: [] }
     return {
-      tracks: matches,
+      tracks: matches.tracks,
       artists: unique([
-        ...(users.status === 'fulfilled' ? users.value.map(audiusArtist) : []),
-        ...matches.flatMap((t) => t.artists),
+        ...(users.status === 'fulfilled' ? users.value.artists : []),
+        ...matches.artists,
       ]),
-      albums: collections.filter((p) => p.is_album).map(album),
-      playlists: collections.filter((p) => !p.is_album).map(playlist),
+      ...collections,
     }
   },
   async getTrending() {

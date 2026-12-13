@@ -12,13 +12,12 @@ import {
 } from '@/components/cards/MusicCards'
 import TrackList from '@/components/cards/TrackList'
 import { useDebounced } from '@/components/ui/SearchInput'
-import { genres, useCatalogSearch } from '@/services/catalog'
+import { catalogSearchTabs, genres, useCatalogSearch } from '@/services/catalog'
 import { useAuth } from '@/services/supabase/auth'
 import { database } from '@/services/supabase/client'
 import { clean } from '@/lib/format'
 import { artistNames, canPlay } from '@/types/music'
 
-const filters = ['All', 'Songs', 'Artists', 'Albums', 'Playlists']
 const searchKey = 'wavelo-searches'
 function readSearches() {
   try {
@@ -33,7 +32,8 @@ export default function Search() {
   const [params, setParams] = useSearchParams()
   const term = clean(params.get('q') || '', 100)
   const q = useDebounced(term)
-  const filter = params.get('type') || 'All'
+  const type = params.get('type')
+  const filter = catalogSearchTabs.find((tab) => tab === type) || 'All'
   const [local, setLocal] = useState(readSearches)
   const { session } = useAuth()
   const user = session?.user.id
@@ -53,7 +53,7 @@ export default function Search() {
     },
     enabled: Boolean(user),
   })
-  const search = useCatalogSearch(q)
+  const { data: results, hasResults, isPending, refetch } = useCatalogSearch(q === term ? q : '', filter)
   useEffect(() => {
     if (q.length < 2) return
     const timer = setTimeout(() => {
@@ -83,8 +83,7 @@ export default function Search() {
     }
   }
   const recent = user ? remote || [] : local
-  const results = search.data
-  const top = results?.tracks.find(canPlay) || results?.tracks[0]
+  const top = results.tracks.find(canPlay) || results.tracks[0]
   function switchFilter(type: string) {
     setParams({ q: term, ...(type === 'All' ? {} : { type }) }, { replace: true })
   }
@@ -135,14 +134,19 @@ export default function Search() {
         <h1>Search</h1>
         <p>Results for “{term}”</p>
       </div>
-      <Tabs values={filters} value={filter} onChange={switchFilter} label="Search result types" />
-      {q !== term || search.isPending ? (
+      <Tabs
+        values={catalogSearchTabs}
+        value={filter}
+        onChange={switchFilter}
+        label="Search result types"
+      />
+      {q !== term || isPending ? (
         <div className="form-stack">
           <Skeleton className="h-48" />
           <Skeleton className="h-16" />
           <Skeleton className="h-16" />
         </div>
-      ) : results ? (
+      ) : (
         <>
           {filter === 'All' && top && (
             <section className="top-result">
@@ -208,15 +212,7 @@ export default function Search() {
               </div>
             </Shelf>
           )}
-          {!(filter === 'All'
-            ? [...results.tracks, ...results.artists, ...results.albums, ...results.playlists].length
-            : filter === 'Songs'
-              ? results.tracks.length
-              : filter === 'Artists'
-                ? results.artists.length
-                : filter === 'Albums'
-                  ? results.albums.length
-                  : results.playlists.length) && (
+          {!hasResults && (
             <EmptyState
               title="No results found"
               description={
@@ -226,17 +222,13 @@ export default function Search() {
               }
             >
               {results.partial && (
-                <Button variant="secondary" onClick={() => void search.refetch()}>
+                <Button variant="secondary" onClick={() => void refetch()}>
                   Try again
                 </Button>
               )}
             </EmptyState>
           )}
         </>
-      ) : (
-        <EmptyState title="Search unavailable">
-          <Button onClick={() => void search.refetch()}>Try again</Button>
-        </EmptyState>
       )}
     </>
   )

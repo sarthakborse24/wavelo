@@ -71,11 +71,14 @@ export function Shell({
       window.removeEventListener('offline', update)
     }
   }, [])
-  const search = (value: string) =>
-    navigate(
-      { pathname: '/search', search: value ? new URLSearchParams({ q: value }).toString() : '' },
-      { replace: location.pathname === '/search' },
-    )
+  const search = (value: string) => {
+    const onSearchPage = location.pathname === '/search'
+    const next = new URLSearchParams()
+    if (value) next.set('q', value)
+    const type = onSearchPage ? params.get('type') : null
+    if (type) next.set('type', type)
+    navigate({ pathname: '/search', search: next.toString() }, { replace: onSearchPage })
+  }
   return (
     <div className={collapsed ? 'app-shell sidebar-collapsed' : 'app-shell'}>
       <a href="#main" className="sr-only focus:not-sr-only">

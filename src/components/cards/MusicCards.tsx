@@ -1,10 +1,8 @@
 import { useRef, type ReactNode } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import { useInView } from 'framer-motion'
 import { Pause, Play } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Artwork, Badge, IconButton } from '@/components/ui'
-import { artistOptions, albumOptions } from '@/services/catalog'
 import { usePlayer } from '@/stores/player'
 import {
   artistNames,
@@ -46,7 +44,6 @@ function MediaCard({
   active = false,
   round = false,
   badge,
-  prefetch,
 }: {
   title: string
   subtitle?: string
@@ -56,17 +53,11 @@ function MediaCard({
   active?: boolean
   round?: boolean
   badge?: ReactNode
-  prefetch?: () => void
 }) {
   const card = useRef<HTMLElement>(null)
   const nearViewport = useInView(card, { once: true, margin: '160px' })
   return (
-    <article
-      ref={card}
-      className={'media-card ' + (round ? 'artist-card' : '')}
-      onMouseEnter={prefetch}
-      onFocus={prefetch}
-    >
+    <article ref={card} className={'media-card ' + (round ? 'artist-card' : '')}>
       <div className="card-art-wrap">
         <Link to={to} aria-label={'View ' + title}>
           <Artwork
@@ -112,7 +103,6 @@ export function TrackCard({ track, collection }: { track: Track; collection?: Tr
   )
 }
 export function ArtistCard({ artist }: { artist: ArtistRef }) {
-  const client = useQueryClient()
   return (
     <MediaCard
       title={artist.name}
@@ -120,19 +110,16 @@ export function ArtistCard({ artist }: { artist: ArtistRef }) {
       art={artist.artworkUrl?.md}
       to={'/artist/' + artist.id}
       round
-      prefetch={() => void client.prefetchQuery(artistOptions(artist.id))}
     />
   )
 }
 export function AlbumCard({ album }: { album: AlbumRef }) {
-  const client = useQueryClient()
   return (
     <MediaCard
       title={album.title}
       subtitle={[album.year, album.artist?.name].filter(Boolean).join(' · ')}
       art={album.artworkUrl?.md}
       to={'/album/' + album.id}
-      prefetch={() => void client.prefetchQuery(albumOptions(album.id))}
     />
   )
 }
