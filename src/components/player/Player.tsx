@@ -26,7 +26,7 @@ import { artistNames, providerName } from '@/types/music'
 import { coverFallback, timestamp } from '@/lib/format'
 import { getMeter, useAudio } from '@/hooks/useAudio'
 import { useDominantColor } from '@/hooks/useDominantColor'
-import { useLibrary } from '@/services/supabase/useLibrary'
+import { useLibrary, useLibraryData } from '@/services/supabase/useLibrary'
 
 const quickKeys = [
   ['Space', 'Play / pause'],
@@ -182,7 +182,8 @@ function SheetActions() {
   const track = usePlayer((s) => s.track) || fallback
   const muted = usePlayer((s) => s.muted)
   const volume = usePlayer((s) => s.volume)
-  const liked = library.data.likes.some((t) => t.id === track?.id)
+  const { data: likes } = useLibraryData('likes', Boolean(track))
+  const liked = Boolean(likes?.some((t) => t.id === track?.id))
   return (
     <div className="sheet-actions">
       <IconButton
@@ -437,7 +438,8 @@ export default function Player() {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [navigate])
-  const liked = library.data.likes.some((t) => t.id === track?.id)
+  const { data: likes } = useLibraryData('likes', Boolean(track))
+  const liked = Boolean(likes?.some((t) => t.id === track?.id))
   function togglePanel(next: 'queue' | 'now') {
     useUi.getState().setPanel(panel === next ? null : next)
   }

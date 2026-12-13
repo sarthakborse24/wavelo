@@ -6,9 +6,9 @@ import { ErrorBoundary, NotFound } from '@/app/ErrorPages'
 import Home from '@/features/home/Home'
 import Player, { PlayerPanel } from '@/components/player/Player'
 import { Skeleton } from '@/components/ui'
-import { useAuth } from '@/services/supabase/auth'
+import { isAuthPath, useAuth } from '@/services/supabase/auth'
 import { supabase } from '@/services/supabase/client'
-import { useLibrary, useLibraryRealtime } from '@/services/supabase/useLibrary'
+import { useLibrary, useLibraryData, useLibraryRealtime } from '@/services/supabase/useLibrary'
 import { useUi } from '@/stores/ui'
 import { safeUrl } from '@/lib/format'
 
@@ -38,7 +38,6 @@ const SyncPreferences = lazy(() =>
     },
   })),
 )
-const authPaths = ['/login', '/signup', '/reset-password']
 const loadMotion = () => import('./motion-features').then((module) => module.default)
 function Loading() {
   return (
@@ -60,7 +59,9 @@ export default function App() {
   const theme = useUi((s) => s.theme)
   const toast = useUi((s) => s.toast)
   const showPlaylistModal = useUi((s) => s.modal === 'create')
-  const authPage = authPaths.includes(location.pathname)
+  const authPage = isAuthPath(location.pathname)
+  const { data: profile } = useLibraryData('profile', !authPage)
+  const { data: playlists = [] } = useLibraryData('playlists', !authPage)
   useLibraryRealtime()
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -69,9 +70,9 @@ export default function App() {
     if (navigation !== 'POP') window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [location.pathname, navigation])
   useEffect(() => {
-    if (auth.recovery && location.pathname !== '/reset-password')
+    if (auth.recovery && !auth.pending && location.pathname !== '/reset-password')
       navigate('/reset-password', { replace: true })
-  }, [auth.recovery, navigate, location.pathname])
+  }, [auth.recovery, auth.pending, navigate, location.pathname])
   async function toggleTheme() {
     const next = theme === 'dark' ? 'light' : 'dark'
     useUi.getState().setTheme(next)
@@ -108,12 +109,10 @@ export default function App() {
         <Shell
           panel={<PlayerPanel />}
           name={
-            library.user
-              ? library.data.profile?.display_name || auth.session?.user.email || 'Listener'
-              : undefined
+            library.user ? profile?.display_name || auth.session?.user.email || 'Listener' : undefined
           }
-          avatar={safeUrl(library.data.profile?.avatar_url)}
-          playlists={library.data.playlists}
+          avatar={safeUrl(profile?.avatar_url)}
+          playlists={playlists}
           theme={theme}
           toggleTheme={() => void toggleTheme()}
           createPlaylist={() => (library.user ? useUi.getState().showModal('create') : library.signIn())}

@@ -1,5 +1,11 @@
 import { useEffect } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  queryOptions,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { usePlayer } from '@/stores/player'
 import { useUi } from '@/stores/ui'
@@ -8,13 +14,15 @@ import type { AlbumRef, ArtistRef, Track } from '@/types/music'
 import { useAuth } from './auth'
 import { check, database, supabase } from './client'
 import {
-  emptyLibrary,
-  loadLibrary,
+  libraryLoaders,
+  loadHistory,
   loadPlaylist,
   recordHistory,
   writeLike,
   writePlaylistTrack,
+  type HistoryCursor,
   type HistoryItem,
+  type HistoryPage,
   type LibraryData,
   type Playlist,
   type PlaylistDetail,
@@ -28,65 +36,95 @@ function readLocalHistory(): HistoryItem[] {
     return []
   }
 }
-const libraryKey = (user?: string) => ['my-library', user || 'guest'] as const
-export const playlistKey = (id: string) => ['playlist', id] as const
-export const usePlaylist = (id: string, enabled: boolean) =>
-  useQuery({ queryKey: playlistKey(id), queryFn: () => loadPlaylist(id), enabled, retry: 0 })
-export function useLibraryData() {
+type LibrarySection = keyof LibraryData
+const libraryKey = (user: string | undefined, section: LibrarySection) =>
+  ['my-library', user || 'guest', section] as const
+const historyKey = (user?: string) => ['my-library', user || 'guest', 'history'] as const
+const playlistKey = (id: string, user?: string) => ['playlist', id, user || 'guest'] as const
+const recentHistorySize = 12
+const historyPageSize = 40
+
+function libraryOptions<Section extends LibrarySection>(user: string | undefined, section: Section) {
+  return queryOptions({
+    queryKey: libraryKey(user, section),
+    queryFn: (): Promise<LibraryData[Section]> => libraryLoaders[section](user!),
+    staleTime: 30000,
+  })
+}
+export function usePlaylist(id: string, enabled: boolean) {
+  const { session, pending } = useAuth()
+  return useQuery({
+    queryKey: playlistKey(id, session?.user.id),
+    queryFn: () => loadPlaylist(id),
+    enabled: enabled && !pending,
+    retry: 0,
+  })
+}
+export function useLibraryData<Section extends LibrarySection>(section: Section, enabled = true) {
   const { session } = useAuth()
   const user = session?.user.id
+  return useQuery({ ...libraryOptions(user, section), enabled: Boolean(user) && enabled })
+}
+export function useRecentHistory(enabled: boolean) {
+  const { session, pending } = useAuth()
+  const user = session?.user.id
   return useQuery({
-    queryKey: libraryKey(user),
-    queryFn: () =>
-      user ? loadLibrary(user) : Promise.resolve({ ...emptyLibrary, history: readLocalHistory() }),
+    queryKey: [...historyKey(user), 'recent'],
+    queryFn: async () =>
+      user
+        ? (await loadHistory(user, recentHistorySize)).items
+        : readLocalHistory().slice(0, recentHistorySize),
+    enabled: enabled && !pending,
+    staleTime: 30000,
+  })
+}
+export function useListeningHistory() {
+  const { session, pending } = useAuth()
+  const user = session?.user.id
+  return useInfiniteQuery({
+    queryKey: [...historyKey(user), 'pages'],
+    initialPageParam: null as HistoryCursor | null,
+    queryFn: async ({ pageParam }): Promise<HistoryPage> =>
+      user ? loadHistory(user, historyPageSize, pageParam) : { items: readLocalHistory() },
+    getNextPageParam: (page) => page.next,
+    enabled: !pending,
     staleTime: 30000,
   })
 }
 export function useLibrary() {
   const { session } = useAuth()
   const user = session?.user.id
-  const query = useLibraryData()
-  const data = query.data || emptyLibrary
   const navigate = useNavigate()
   const location = useLocation()
   const client = useQueryClient()
-  const key = libraryKey(user)
+  const likesKey = libraryKey(user, 'likes')
   const notify = useUi.getState().notify
   const signIn = () => {
     notify('Sign in to save music to your library.')
     navigate('/login', { state: { from: location.pathname + location.search } })
   }
-  const refresh = () => client.invalidateQueries({ queryKey: key })
+  const refresh = (section: LibrarySection) =>
+    client.invalidateQueries({ queryKey: libraryKey(user, section) })
+  const refreshHistory = () => client.invalidateQueries({ queryKey: historyKey(user) })
   const likeMutation = useMutation({
     scope: { id: 'like-' + user },
     mutationFn: ({ track, liked }: { track: Track; liked: boolean }) => writeLike(user!, track, liked),
     onMutate: async ({ track, liked }) => {
-      await client.cancelQueries({ queryKey: key })
-      client.setQueryData<LibraryData>(key, (old) => {
-        const previous = old || emptyLibrary
-        return {
-          ...previous,
-          likes: liked
-            ? [track, ...previous.likes.filter((t) => t.id !== track.id)]
-            : previous.likes.filter((t) => t.id !== track.id),
-        }
+      await client.cancelQueries({ queryKey: likesKey })
+      client.setQueryData<Track[]>(likesKey, (old = []) => {
+        const remaining = old.filter((t) => t.id !== track.id)
+        return liked ? [track, ...remaining] : remaining
       })
     },
     onError: (_error, { track, liked }) => {
-      client.setQueryData<LibraryData>(key, (old) =>
-        old
-          ? {
-              ...old,
-              likes: liked
-                ? old.likes.filter((t) => t.id !== track.id)
-                : [track, ...old.likes.filter((t) => t.id !== track.id)],
-            }
-          : old,
-      )
+      client.setQueryData<Track[]>(likesKey, (old = []) => {
+        const remaining = old.filter((t) => t.id !== track.id)
+        return liked ? remaining : [track, ...remaining]
+      })
       notify('Could not update Liked Songs.')
     },
     onSettled: () => {
-      if (client.isMutating({ mutationKey: ['like', user] }) === 1) void refresh()
+      if (client.isMutating({ mutationKey: ['like', user] }) === 1) void refresh('likes')
     },
     mutationKey: ['like', user],
   })
@@ -96,10 +134,11 @@ export function useLibrary() {
     mutationFn: ({ id, track, add }: { id: string; track: Track; add: boolean }) =>
       writePlaylistTrack(id, track, add),
     onMutate: async ({ id, track, add }) => {
-      await client.cancelQueries({ queryKey: playlistKey(id) })
-      const before = client.getQueryData<PlaylistDetail>(playlistKey(id))
+      const key = playlistKey(id, user)
+      await client.cancelQueries({ queryKey: key })
+      const before = client.getQueryData<PlaylistDetail>(key)
       const existing = before?.tracks.findIndex((t) => t.id === track.id)
-      client.setQueryData<PlaylistDetail>(playlistKey(id), (old) => {
+      client.setQueryData<PlaylistDetail>(key, (old) => {
         if (!old) return old
         return {
           ...old,
@@ -114,7 +153,7 @@ export function useLibrary() {
     },
     onError: (_err, { id, track, add }, context) => {
       if (context?.existing !== undefined)
-        client.setQueryData<PlaylistDetail>(playlistKey(id), (old) => {
+        client.setQueryData<PlaylistDetail>(playlistKey(id, user), (old) => {
           if (!old) return old
           if (add)
             return {
@@ -130,8 +169,8 @@ export function useLibrary() {
     },
     onSuccess: (_void, { add }) => notify(add ? 'Added to playlist.' : 'Removed from playlist.'),
     onSettled: (_data, _error, { id }) => {
-      void client.invalidateQueries({ queryKey: playlistKey(id) })
-      void refresh()
+      void client.invalidateQueries({ queryKey: playlistKey(id, user) })
+      void refresh('playlists')
     },
   })
   function toggleLike(track: Track) {
@@ -139,10 +178,19 @@ export function useLibrary() {
       signIn()
       return
     }
-    likeMutation.mutate({
-      track,
-      liked: !client.getQueryData<LibraryData>(key)?.likes.some((t) => t.id === track.id),
-    })
+    const toggle = () =>
+      likeMutation.mutate({
+        track,
+        liked: !client.getQueryData<Track[]>(likesKey)?.some((t) => t.id === track.id),
+      })
+    if (client.getQueryData(likesKey)) toggle()
+    else
+      void client
+        .ensureQueryData(libraryOptions(user, 'likes'))
+        .then(toggle)
+        .catch(() => {
+          notify('Could not load Liked Songs.')
+        })
   }
   function changeTrack(id: string, track: Track, add: boolean) {
     if (!user) {
@@ -159,9 +207,9 @@ export function useLibrary() {
     try {
       const table = kind === 'artist' ? 'followed_artists' : 'saved_albums'
       const column = kind + '_id'
-      const active = (kind === 'artist' ? data.artists : data.albums).some(
-        (item) => item.id === value.id,
-      )
+      const section = kind === 'artist' ? 'artists' : 'albums'
+      const collection = await client.ensureQueryData(libraryOptions(user, section))
+      const active = collection.some((item) => item.id === value.id)
       const db = database()
       const result = active
         ? await db.from(table).delete().eq('user_id', user).eq(column, value.id)
@@ -172,7 +220,7 @@ export function useLibrary() {
               { ignoreDuplicates: true },
             )
       check(result.error)
-      await refresh()
+      await refresh(section)
       notify(active ? 'Removed from your library.' : 'Saved to your library.')
     } catch {
       notify('Could not update your library.')
@@ -189,29 +237,31 @@ export function useLibrary() {
       .select()
       .single()
     check(error)
-    await refresh()
+    await refresh('playlists')
     notify('Playlist created.')
     return data as Playlist
   }
   async function reorder(id: string, tracks: Track[]) {
-    const before = client.getQueryData<PlaylistDetail>(playlistKey(id))
-    client.setQueryData<PlaylistDetail>(playlistKey(id), (old) => (old ? { ...old, tracks } : old))
+    const key = playlistKey(id, user)
+    const before = client.getQueryData<PlaylistDetail>(key)
+    client.setQueryData<PlaylistDetail>(key, (old) => (old ? { ...old, tracks } : old))
     try {
       check(
         (await database().rpc('reorder_playlist', { p_id: id, order_ids: tracks.map((t) => t.id) }))
           .error,
       )
     } catch {
-      client.setQueryData(playlistKey(id), before)
+      client.setQueryData(key, before)
       notify('Could not reorder this playlist.')
     } finally {
-      void client.invalidateQueries({ queryKey: playlistKey(id) })
+      void client.invalidateQueries({ queryKey: key })
+      void refresh('playlists')
     }
   }
   function listened(track: Track, elapsed: number) {
     if (user) {
       void recordHistory(track, elapsed)
-        .then(refresh)
+        .then(refreshHistory)
         .catch(() => notify('Could not sync listening history.'))
       return
     }
@@ -226,7 +276,7 @@ export function useLibrary() {
     ].slice(0, 100)
     try {
       localStorage.setItem(localHistoryKey, JSON.stringify(history))
-      void refresh()
+      void refreshHistory()
     } catch {
       /* browser storage is unavailable */
     }
@@ -234,13 +284,11 @@ export function useLibrary() {
   async function clearHistory() {
     if (user) check((await database().from('listening_history').delete().eq('user_id', user)).error)
     else localStorage.removeItem(localHistoryKey)
-    await refresh()
+    await client.resetQueries({ queryKey: historyKey(user) })
     notify('Listening history cleared.')
   }
   return {
     user,
-    data,
-    query,
     signIn,
     refresh,
     toggleLike,
@@ -259,18 +307,25 @@ export function useLibraryRealtime() {
   useEffect(() => {
     if (!supabase || !user) return
     const db = supabase
+    const refreshPlaylist = (id: unknown) => {
+      void client.invalidateQueries({
+        queryKey: typeof id === 'string' ? playlistKey(id, user) : ['playlist'],
+      })
+    }
     const channel = db
       .channel('playlists:' + user)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'playlists', filter: 'owner_id=eq.' + user },
-        () => {
-          void client.invalidateQueries({ queryKey: libraryKey(user) })
-          void client.invalidateQueries({ queryKey: ['playlist'] })
+        (event) => {
+          const row: Record<string, unknown> = event.eventType === 'DELETE' ? event.old : event.new
+          void client.invalidateQueries({ queryKey: libraryKey(user, 'playlists') })
+          refreshPlaylist(row.id)
         },
       )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'playlist_tracks' }, () => {
-        void client.invalidateQueries({ queryKey: ['playlist'] })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'playlist_tracks' }, (event) => {
+        const row: Record<string, unknown> = event.eventType === 'DELETE' ? event.old : event.new
+        refreshPlaylist(row.playlist_id)
       })
       .subscribe()
     return () => {

@@ -9,7 +9,7 @@ import TrackList from '@/components/cards/TrackList'
 import { useDominantColor } from '@/hooks/useDominantColor'
 import { safeUrl, timestamp } from '@/lib/format'
 import { albumOptions, artistOptions, trackOptions } from '@/services/catalog'
-import { useLibrary } from '@/services/supabase/useLibrary'
+import { useLibrary, useLibraryData } from '@/services/supabase/useLibrary'
 import { usePlayer } from '@/stores/player'
 import { artistNames, canPlay, providerName, type Track } from '@/types/music'
 
@@ -100,10 +100,11 @@ export function AlbumPage() {
   const { id = '' } = useParams()
   const query = useQuery(albumOptions(id))
   const library = useLibrary()
+  const { data: savedAlbums } = useLibraryData('albums', Boolean(query.data))
   if (query.isPending) return <DetailLoading />
   if (!query.data) return <DetailError onRetry={() => void query.refetch()} />
   const { album, tracks } = query.data
-  const saved = library.data.albums.some((item) => item.id === album.id)
+  const saved = Boolean(savedAlbums?.some((item) => item.id === album.id))
   return (
     <>
       <DetailHeader
@@ -131,11 +132,12 @@ export function ArtistPage() {
   const { id = '' } = useParams()
   const query = useQuery(artistOptions(id))
   const library = useLibrary()
+  const { data: followedArtists } = useLibraryData('artists', Boolean(query.data))
   const [tab, setTab] = useState('Albums')
   if (query.isPending) return <DetailLoading />
   if (!query.data) return <DetailError onRetry={() => void query.refetch()} />
   const { artist, tracks, albums, related } = query.data
-  const followed = library.data.artists.some((item) => item.id === artist.id)
+  const followed = Boolean(followedArtists?.some((item) => item.id === artist.id))
   const filtered = albums.filter((item) =>
     tab === 'Singles' ? item.kind === 'Single' : item.kind !== 'Single',
   )

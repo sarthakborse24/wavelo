@@ -8,7 +8,7 @@ import { clean, safeUrl } from '@/lib/format'
 import { useAuth } from '@/services/supabase/auth'
 import { check, database, supabase } from '@/services/supabase/client'
 import { uploadImage } from '@/services/supabase/library'
-import { useLibrary } from '@/services/supabase/useLibrary'
+import { useLibrary, useLibraryData } from '@/services/supabase/useLibrary'
 import { useUi } from '@/stores/ui'
 
 export async function savePreferences(user?: string) {
@@ -60,7 +60,8 @@ export async function changeTheme(theme: 'dark' | 'light', user?: string) {
 export function Profile() {
   const { pending, session } = useAuth()
   const library = useLibrary()
-  const who = library.data.profile
+  const profile = useLibraryData('profile')
+  const who = profile.data
   const [name, setName] = useState(''),
     [image, setImage] = useState<File>(),
     [busy, setBusy] = useState(false),
@@ -90,7 +91,7 @@ export function Profile() {
         ).error,
       )
       setImage(undefined)
-      await library.refresh()
+      await library.refresh('profile')
       useUi.getState().notify('Profile updated.')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not update the profile.')
@@ -104,7 +105,7 @@ export function Profile() {
         <h1>Profile</h1>
         <p>Manage your display name and avatar.</p>
       </div>
-      {pending || (library.user && library.query.isPending) ? (
+      {pending || (library.user && profile.isPending) ? (
         <Skeleton className="h-60" />
       ) : !library.user ? (
         <Gate title="Set up your profile" description="Sign in to manage your account details." />

@@ -286,7 +286,7 @@ export default function PlaylistPage() {
       check(
         (await database().from('playlists').delete().eq('id', id).eq('owner_id', library.user!)).error,
       )
-      void library.refresh()
+      void library.refresh('playlists')
       navigate('/library')
       notify('Playlist deleted.')
     } catch {
@@ -379,7 +379,7 @@ export default function PlaylistPage() {
           onSaved={() => {
             setMode(null)
             void saved.refetch()
-            void library.refresh()
+            void library.refresh('playlists')
             notify('Playlist updated.')
           }}
         />

@@ -7,12 +7,13 @@ import { AlbumCard, ArtistCard, PlaylistCard } from '@/components/cards/MusicCar
 import TrackList from '@/components/cards/TrackList'
 import { DetailHeader, PlayActions } from '@/features/catalog/Detail'
 import { useAuth } from '@/services/supabase/auth'
-import { useLibrary } from '@/services/supabase/useLibrary'
+import type { HistoryItem } from '@/services/supabase/library'
+import { useLibrary, useLibraryData, useListeningHistory } from '@/services/supabase/useLibrary'
 import { useUi } from '@/stores/ui'
 import { artistNames, type PlaylistRef } from '@/types/music'
 import { safeUrl } from '@/lib/format'
 
-const choices = ['Playlists', 'Liked Songs', 'Artists', 'Albums']
+const choices = ['Playlists', 'Liked Songs', 'Artists', 'Albums'] as const
 export function Gate({ title, description }: { title: string; description: string }) {
   const library = useLibrary()
   return (
@@ -27,12 +28,24 @@ export function Gate({ title, description }: { title: string; description: strin
 export function Library() {
   const library = useLibrary()
   const auth = useAuth()
-  const [tab, setTab] = useState(choices[0]),
+  const [tab, setTab] = useState<(typeof choices)[number]>(choices[0]),
     [view, setView] = useState('grid'),
     [sort, setSort] = useState('recent')
+  const queries = {
+    Playlists: useLibraryData('playlists', tab === 'Playlists'),
+    'Liked Songs': useLibraryData('likes', tab === 'Liked Songs'),
+    Artists: useLibraryData('artists', tab === 'Artists'),
+    Albums: useLibraryData('albums', tab === 'Albums'),
+  }
+  const current = queries[tab]
+  const {
+    Playlists: { data: playlists = [] },
+    'Liked Songs': { data: likes = [] },
+    Artists: { data: artists = [] },
+    Albums: { data: albums = [] },
+  } = queries
   if (auth.pending) return <Skeleton className="h-52" />
   const create = () => (library.user ? useUi.getState().showModal('create') : library.signIn())
-  const { playlists, likes, artists, albums } = library.data
   const order = <T,>(items: T[], name: (item: T) => string) =>
     sort === 'alpha' ? [...items].sort((a, b) => name(a).localeCompare(name(b))) : items
   function playlist(item: (typeof playlists)[number]): PlaylistRef {
@@ -44,14 +57,6 @@ export function Library() {
       artworkUrl: { sm: art, md: art, lg: art },
     }
   }
-  const current =
-    tab === 'Playlists'
-      ? playlists
-      : tab === 'Liked Songs'
-        ? likes
-        : tab === 'Artists'
-          ? artists
-          : albums
   return (
     <>
       <div className="page-intro library-intro">
@@ -64,7 +69,11 @@ export function Library() {
         </Button>
       </div>
       <div className="library-toolbar">
-        <Tabs values={choices} value={tab} onChange={setTab} />
+        <Tabs
+          values={choices}
+          value={tab}
+          onChange={(value) => setTab(choices.find((choice) => choice === value) || choices[0])}
+        />
         <div className="inline-row">
           <select
             className="control"
@@ -98,13 +107,13 @@ export function Library() {
           title="Make it yours"
           description="Sign in to create playlists, like songs, and follow artists."
         />
-      ) : library.query.isPending ? (
+      ) : current.isPending ? (
         <Skeleton className="h-52" />
-      ) : library.query.isError ? (
+      ) : current.isError ? (
         <EmptyState title="Library unavailable">
-          <Button onClick={() => void library.query.refetch()}>Try again</Button>
+          <Button onClick={() => void current.refetch()}>Try again</Button>
         </EmptyState>
-      ) : !current.length ? (
+      ) : !current.data.length ? (
         <EmptyState
           title={'No ' + tab.toLowerCase() + ' yet'}
           description="Saved music will appear here."
@@ -169,25 +178,28 @@ export function Library() {
 }
 export function Liked() {
   const library = useLibrary()
+  const { pending } = useAuth()
+  const likesQuery = useLibraryData('likes')
+  const likes = likesQuery.data || []
   const [search, setSearch] = useState('')
-  const filtered = library.data.likes.filter((t) =>
+  const filtered = likes.filter((t) =>
     (t.title + ' ' + artistNames(t)).toLowerCase().includes(search.trim().toLowerCase()),
   )
   return (
     <>
       <div className="liked-wrap">
-        <DetailHeader
-          kind="Your library"
-          title="Liked Songs"
-          description={library.data.likes.length + ' songs'}
-        >
+        <DetailHeader kind="Your library" title="Liked Songs" description={likes.length + ' songs'}>
           <Heart size={22} className="mt-3" color="var(--accent-text)" fill="currentColor" />
         </DetailHeader>
       </div>
-      {!library.user ? (
-        <Gate title="Keep the songs you love" description="Sign in to add tracks to Liked Songs." />
-      ) : library.query.isPending ? (
+      {pending || (library.user && likesQuery.isPending) ? (
         <Skeleton className="mt-4 h-28" />
+      ) : !library.user ? (
+        <Gate title="Keep the songs you love" description="Sign in to add tracks to Liked Songs." />
+      ) : likesQuery.isError ? (
+        <EmptyState title="Liked Songs unavailable">
+          <Button onClick={() => void likesQuery.refetch()}>Try again</Button>
+        </EmptyState>
       ) : (
         <>
           <PlayActions tracks={filtered} />
@@ -206,17 +218,20 @@ export function Liked() {
 }
 export function History() {
   const library = useLibrary()
+  const history = useListeningHistory()
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
-  const days = new Map<string, typeof library.data.history>()
-  for (const item of library.data.history) {
+  const days = new Map<string, HistoryItem[]>()
+  for (const item of history.data?.pages.flatMap((page) => page.items) || []) {
     const day = new Date(item.played_at).toLocaleDateString(undefined, {
       weekday: 'long',
       month: 'long',
       day: 'numeric',
       year: 'numeric',
     })
-    days.set(day, [...(days.get(day) || []), item])
+    const dayItems = days.get(day)
+    if (dayItems) dayItems.push(item)
+    else days.set(day, [item])
   }
   async function clear() {
     setBusy(true)
@@ -242,11 +257,11 @@ export function History() {
           </Button>
         )}
       </div>
-      {library.query.isPending ? (
+      {history.isPending ? (
         <Skeleton className="h-48" />
-      ) : library.query.isError ? (
+      ) : history.isError && !history.data ? (
         <EmptyState title="History unavailable">
-          <Button onClick={() => void library.query.refetch()}>Try again</Button>
+          <Button onClick={() => void history.refetch()}>Try again</Button>
         </EmptyState>
       ) : days.size ? (
         [...days.entries()].map(([day, items]) => (
@@ -264,6 +279,19 @@ export function History() {
             Explore music
           </Link>
         </EmptyState>
+      )}
+      {history.hasNextPage && (
+        <Button
+          variant="secondary"
+          disabled={history.isFetching}
+          onClick={() => void history.fetchNextPage()}
+        >
+          {history.isFetchingNextPage
+            ? 'Loading…'
+            : history.isFetchNextPageError
+              ? 'Retry loading more'
+              : 'Load more'}
+        </Button>
       )}
       {confirm && (
         <Modal

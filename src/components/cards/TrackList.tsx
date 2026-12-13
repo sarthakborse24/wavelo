@@ -11,9 +11,9 @@ import {
   Plus,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Artwork, Button, Dropdown, EmptyState, IconButton, Modal } from '@/components/ui'
+import { Artwork, Button, Dropdown, EmptyState, IconButton, Modal, Skeleton } from '@/components/ui'
 import { playTrack, SourceBadge } from '@/components/cards/MusicCards'
-import { useLibrary, useQueueActions } from '@/services/supabase/useLibrary'
+import { useLibrary, useLibraryData, useQueueActions } from '@/services/supabase/useLibrary'
 import { useUi } from '@/stores/ui'
 import { usePlayer } from '@/stores/player'
 import { canPlay, providerName, type Track } from '@/types/music'
@@ -35,9 +35,11 @@ export function TrackRow({
   const library = useLibrary()
   const queue = useQueueActions()
   const [add, setAdd] = useState(false)
+  const { data: likes } = useLibraryData('likes')
+  const playlists = useLibraryData('playlists', add)
   const notify = useUi.getState().notify
   const active = usePlayer((s) => s.track?.id === track.id && s.playing)
-  const liked = library.data.likes.some((t) => t.id === track.id)
+  const liked = Boolean(likes?.some((t) => t.id === track.id))
   const playable = canPlay(track)
   return (
     <div className={'track-row ' + (active ? 'track-active' : '')} role="listitem">
@@ -128,10 +130,14 @@ export function TrackRow({
           </a>
         )}
       </Dropdown>
-      {add && (
+      {add && library.user && (
         <Modal title="Add to playlist" onClose={() => setAdd(false)}>
-          {library.data.playlists.length ? (
-            library.data.playlists.map((p) => (
+          {playlists.isPending ? (
+            <Skeleton className="h-12" />
+          ) : playlists.isError ? (
+            <Button onClick={() => void playlists.refetch()}>Retry loading playlists</Button>
+          ) : playlists.data.length ? (
+            playlists.data.map((p) => (
               <Button
                 key={p.id}
                 variant="secondary"

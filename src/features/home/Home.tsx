@@ -14,7 +14,7 @@ import {
   trendingOptions,
 } from '@/services/catalog'
 import { unique } from '@/services/providers/shared'
-import { useLibraryData } from '@/services/supabase/useLibrary'
+import { useLibraryData, useRecentHistory } from '@/services/supabase/useLibrary'
 import { usePlayer } from '@/stores/player'
 import { canPlay, type Track } from '@/types/music'
 import { appName } from '@/config'
@@ -49,19 +49,23 @@ export default function Home() {
   })
   const fresh = useQuery({ ...freshOptions, enabled: section === 'fresh' || (ready && shelvesNear) })
   const apple = useQuery({ ...appleOptions, enabled: section === 'previews' || (ready && shelvesNear) })
-  const library = useLibraryData().data
-  const recent = unique(library?.history.map((h) => h.track) || [])
+  const { data: profile } = useLibraryData('profile')
+  const { data: history = [] } = useRecentHistory(!section)
+  const recent = unique(history.map((h) => h.track))
   const top = trending.data?.length ? trending.data : featuredTracks
   const counts: Record<string, number> = {}
   for (const t of recent) for (const genre of t.genres || []) counts[genre] = (counts[genre] || 0) + 1
   const favorite = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || ''
-  const recommended = useQuery({ ...searchOptions(favorite), enabled: ready && favorite.length >= 2 })
+  const recommended = useQuery({
+    ...searchOptions(favorite),
+    enabled: !section && ready && favorite.length >= 2,
+  })
   const forYou =
     recommended.data?.tracks
       .filter((t) => canPlay(t) && !recent.some((r) => r.id === t.id))
       .slice(0, 10) || []
   const artists = unique(top.flatMap((t) => t.artists))
-  const name = library?.profile?.display_name?.split(/\s+/)[0]
+  const name = profile?.display_name?.split(/\s+/)[0]
   function start() {
     const playable = top.filter(canPlay)
     if (playable.length) usePlayer.getState().playTracks(playable)

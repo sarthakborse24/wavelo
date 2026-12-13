@@ -30,21 +30,16 @@ export interface RecentSearch {
   query: string
 }
 export interface LibraryData {
-  profile?: Profile
+  profile: Profile | null
   playlists: Playlist[]
   likes: Track[]
   artists: ArtistRef[]
   albums: AlbumRef[]
-  history: HistoryItem[]
 }
-export const emptyLibrary: LibraryData = {
-  playlists: [],
-  likes: [],
-  artists: [],
-  albums: [],
-  history: [],
-}
+export type HistoryCursor = Pick<HistoryItem, 'id' | 'played_at'>
+export type HistoryPage = { items: HistoryItem[]; next?: HistoryCursor }
 type SnapshotRow = { tracks_cache: { payload: Track } | null }
+type HistoryRow = SnapshotRow & Omit<HistoryItem, 'track'>
 function snapshot(track: Track): Track | undefined {
   if (
     !track ||
@@ -84,58 +79,88 @@ async function saveSnapshot(track: Track) {
   const { error } = await db.rpc('record_track_snapshot', { snapshot: payload })
   check(error)
 }
-export async function loadLibrary(user: string): Promise<LibraryData> {
-  const db = database()
-  const [profile, playlists, likes, artists, albums, history] = await Promise.all([
-    db.from('profiles').select('*').eq('id', user).maybeSingle(),
-    db.from('playlists').select('*').eq('owner_id', user).order('updated_at', { ascending: false }),
-    db
+export const libraryLoaders: {
+  [Section in keyof LibraryData]: (user: string) => Promise<LibraryData[Section]>
+} = {
+  async profile(user) {
+    const { data, error } = await database()
+      .from('profiles')
+      .select('id,display_name,username,avatar_url')
+      .eq('id', user)
+      .maybeSingle()
+    check(error)
+    return data
+  },
+  async playlists(user) {
+    const { data, error } = await database()
+      .from('playlists')
+      .select('id,owner_id,name,description,cover_url,is_public,updated_at')
+      .eq('owner_id', user)
+      .order('updated_at', { ascending: false })
+    check(error)
+    return data || []
+  },
+  async likes(user) {
+    const { data, error } = await database()
       .from('liked_tracks')
       .select('tracks_cache(payload)')
       .eq('user_id', user)
-      .order('created_at', { ascending: false }),
-    db
+      .order('created_at', { ascending: false })
+    check(error)
+    return ((data || []) as unknown as SnapshotRow[]).flatMap((row) => {
+      const track = rowTrack(row)
+      return track ? [track] : []
+    })
+  },
+  async artists(user) {
+    const { data, error } = await database()
       .from('followed_artists')
       .select('artist_snapshot')
       .eq('user_id', user)
-      .order('created_at', { ascending: false }),
-    db
+      .order('created_at', { ascending: false })
+    check(error)
+    return (data || []).map((row) => row.artist_snapshot as ArtistRef)
+  },
+  async albums(user) {
+    const { data, error } = await database()
       .from('saved_albums')
       .select('album_snapshot')
       .eq('user_id', user)
-      .order('created_at', { ascending: false }),
-    db
-      .from('listening_history')
-      .select('id,played_at,duration_played_ms,tracks_cache(payload)')
-      .eq('user_id', user)
-      .order('played_at', { ascending: false })
-      .limit(500),
-  ])
-  for (const res of [profile, playlists, likes, artists, albums, history]) check(res.error)
+      .order('created_at', { ascending: false })
+    check(error)
+    return (data || []).map((row) => row.album_snapshot as AlbumRef)
+  },
+}
+
+export async function loadHistory(
+  user: string,
+  size: number,
+  cursor?: HistoryCursor | null,
+): Promise<HistoryPage> {
+  const query = database()
+    .from('listening_history')
+    .select('id,played_at,duration_played_ms,tracks_cache(payload)')
+    .eq('user_id', user)
+    .order('played_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(cursor === undefined ? size : size + 1)
+  if (cursor) {
+    const { id, played_at: playedAt } = cursor
+    query.or(`played_at.lt.${playedAt},and(played_at.eq.${playedAt},id.lt.${id})`)
+  }
+  const { data, error } = await query
+  check(error)
+  const rows = (data || []) as unknown as HistoryRow[]
+  const page = rows.slice(0, size)
+  const last = page.at(-1)
   return {
-    profile: profile.data || undefined,
-    playlists: playlists.data || [],
-    likes: ((likes.data || []) as unknown as SnapshotRow[]).flatMap((row) => {
-      const t = rowTrack(row)
-      return t ? [t] : []
+    items: page.flatMap((row) => {
+      const track = rowTrack(row)
+      return track
+        ? [{ id: row.id, track, played_at: row.played_at, duration_played_ms: row.duration_played_ms }]
+        : []
     }),
-    artists: (artists.data || []).map((row) => row.artist_snapshot as ArtistRef),
-    albums: (albums.data || []).map((row) => row.album_snapshot as AlbumRef),
-    history: ((history.data || []) as unknown as (SnapshotRow & Omit<HistoryItem, 'track'>)[]).flatMap(
-      (row) => {
-        const t = rowTrack(row)
-        return t
-          ? [
-              {
-                id: row.id,
-                track: t,
-                played_at: row.played_at,
-                duration_played_ms: row.duration_played_ms,
-              },
-            ]
-          : []
-      },
-    ),
+    next: rows.length > size && last ? { id: last.id, played_at: last.played_at } : undefined,
   }
 }
 export async function loadPlaylist(id: string): Promise<PlaylistDetail> {
