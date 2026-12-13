@@ -31,6 +31,8 @@ export default defineConfig(({ mode }) => {
   ]) {
     if (env[key] && !process.env[key]) process.env[key] = env[key]
   }
+  const appShellFiles = new Set(['index.html'])
+
   return {
     plugins: [
       react(),
@@ -40,9 +42,31 @@ export default defineConfig(({ mode }) => {
         configurePreviewServer: (server) => serveCatalog(server.middlewares),
       },
       { name: 'app-brand', transformIndexHtml: (html) => html.replaceAll('%WAVELO_NAME%', name) },
+      {
+        name: 'pwa-app-shell',
+        apply: 'build',
+        enforce: 'post',
+        generateBundle(_, bundle) {
+          appShellFiles.clear()
+          appShellFiles.add('index.html')
+
+          // Follow static imports so lazy routes stay out of the install download.
+          function includeChunk(fileName: string) {
+            const chunk = bundle[fileName]
+            if (chunk?.type !== 'chunk' || appShellFiles.has(fileName)) return
+            appShellFiles.add(fileName)
+            chunk.viteMetadata?.importedCss.forEach((file) => appShellFiles.add(file))
+            chunk.imports.forEach(includeChunk)
+          }
+
+          for (const output of Object.values(bundle)) {
+            if (output.type === 'chunk' && output.isEntry) includeChunk(output.fileName)
+          }
+        },
+      },
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icons/*.png', 'art/*.jpg'],
+        includeManifestIcons: false,
         manifestFilename: 'manifest.webmanifest',
         manifest: {
           name,
@@ -57,8 +81,29 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,png,jpg,webp,woff2}'],
+          globPatterns: ['index.html', 'assets/**/*.{js,css}'],
+          manifestTransforms: [
+            async (entries) => ({
+              manifest: entries.filter(({ url }) => appShellFiles.has(url)),
+              warnings: [],
+            }),
+          ],
           navigateFallbackDenylist: [/^\/api\//, /^\/\.netlify\//],
+          runtimeCaching: [
+            {
+              urlPattern: ({ request, sameOrigin, url }) =>
+                sameOrigin &&
+                !url.search &&
+                (['script', 'style', 'font'].includes(request.destination)
+                  ? /^\/assets\/[^/]+\.(js|css|woff2)$/.test(url.pathname)
+                  : request.destination === 'image' && /^\/art\/[^/]+\.jpg$/.test(url.pathname)),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'wavelo-assets',
+                expiration: { maxEntries: 100, maxAgeSeconds: 7 * 24 * 60 * 60 },
+              },
+            },
+          ],
         },
       }),
     ],
