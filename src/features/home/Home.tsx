@@ -5,6 +5,7 @@ import { Clock3, Heart, Play, Sparkles } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Artwork, Button, Carousel, EmptyState, Shelf, Skeleton } from '@/components/ui'
 import { ArtistCard, PlaylistCard, TrackCard } from '@/components/cards/MusicCards'
+import { HorizontalAd } from '@/components/HorizontalAd'
 import {
   appleOptions,
   featuredTracks,
@@ -99,6 +100,9 @@ export default function Home() {
             title="Catalog unavailable"
             description="Check back later or explore another source."
           />
+        )}
+        {!pending && Boolean(section === 'artists' ? artists.length : rows?.length) && (
+          <HorizontalAd key={section} />
         )}
       </>
     )
@@ -260,6 +264,7 @@ export default function Home() {
           ))}
         </Carousel>
       </Shelf>
+      <HorizontalAd />
     </>
   )
 }

@@ -6,6 +6,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Artwork, Button, Carousel, EmptyState, Shelf, Skeleton, Tabs } from '@/components/ui'
 import { AlbumCard, ArtistCard, SourceBadge } from '@/components/cards/MusicCards'
 import TrackList from '@/components/cards/TrackList'
+import { HorizontalAd } from '@/components/HorizontalAd'
 import { useDominantColor } from '@/hooks/useDominantColor'
 import { safeUrl, timestamp } from '@/lib/format'
 import { albumOptions, artistOptions, trackOptions } from '@/services/catalog'
@@ -125,6 +126,7 @@ export function AlbumPage() {
         </Button>
       </PlayActions>
       <TrackList tracks={tracks} />
+      {tracks.length > 0 && <HorizontalAd />}
     </>
   )
 }
@@ -189,6 +191,7 @@ export function ArtistPage() {
           </Carousel>
         </Shelf>
       )}
+      {Boolean(artist.description || tracks.length || albums.length) && <HorizontalAd />}
     </>
   )
 }
@@ -239,6 +242,7 @@ export function TrackPage() {
           </p>
         )}
       </Shelf>
+      <HorizontalAd />
     </>
   )
 }

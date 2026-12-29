@@ -324,6 +324,22 @@ button:disabled {
 .body-copy {
   line-height: 1.5;
 }
+.horizontal-ad {
+  margin-block: 36px;
+}
+.horizontal-ad-label {
+  display: none;
+  color: var(--secondary);
+  font-size: 12px;
+  text-align: center;
+  margin-bottom: 8px;
+}
+.horizontal-ad:has(.adsbygoogle[data-ad-status='filled']) .horizontal-ad-label {
+  display: block;
+}
+.horizontal-ad:has(.adsbygoogle:is([data-ad-status='unfilled'], [hidden])) {
+  display: none;
+}
 .page-intro {
   margin-bottom: 20px;
 }

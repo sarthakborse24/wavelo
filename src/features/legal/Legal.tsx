@@ -42,6 +42,15 @@ export default function Legal() {
           searches and listening history. Music and artwork providers receive requests when their
           resources are loaded. Uploaded images use publicly accessible asset URLs.
         </p>
+        <h2>Advertising</h2>
+        <p>
+          We use Google AdSense. Google and other advertising partners may place or read cookies
+          in your browser and use web beacons, IP addresses, or other identifiers to serve and
+          measure ads.{' '}
+          <a className="link-button" href="https://policies.google.com/technologies/partner-sites">
+            How Google uses data on partner sites
+          </a>
+        </p>
         <p>
           You can clear listening history from History and delete your account and uploaded media from
           Settings.

@@ -21,6 +21,7 @@ import { GripVertical, Link2, ListPlus, Pencil, Plus, Trash2 } from 'lucide-reac
 import { useNavigate, useParams } from 'react-router-dom'
 import { Artwork, Button, EmptyState, IconButton, Modal, Shelf } from '@/components/ui'
 import TrackList, { TrackRow } from '@/components/cards/TrackList'
+import { HorizontalAd } from '@/components/HorizontalAd'
 import { DetailError, DetailHeader, DetailLoading, PlayActions } from '@/features/catalog/Detail'
 import { clean, safeUrl } from '@/lib/format'
 import { featuredTracks, mixes, playlistOptions, searchOptions } from '@/services/catalog'
@@ -372,6 +373,7 @@ export default function PlaylistPage() {
           </div>
         </Shelf>
       )}
+      {shareable && tracks.length > 0 && <HorizontalAd />}
       {mode === 'edit' && playlist && (
         <EditPlaylist
           playlist={playlist}
